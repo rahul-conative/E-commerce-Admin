@@ -1,57 +1,223 @@
 import { createSlice } from '@reduxjs/toolkit';
 import { createExtraReducersForThunk, createApiThunkPrivate } from '../_helpers/ApiThunk';
 import { ENDPOINTS } from '../_helpers/endpoints';
+import {
+    DEFAULT_PLATFORM_MODULES,
+    firstId,
+    normalizeAllowedModules,
+    patchMany,
+    toKycReviewBody,
+    toListParams,
+    toSellerRegisterBody,
+    toSubAdminCreateBody,
+    toUserUpdateBody,
+    toVendorStatusBody,
+    unsupportedThunk,
+} from '../_helpers/adminApi';
 
 const initialState = {
     getListData: {},
     enableDisableData: {},
     updatePasswordData: {},
     createData: {},
-    updateData: {}, getAllModulePermissionData: {}, updateModulePermissionData: {},
-    updatePasswordSellerData:{},
-    changePasswordData:{},
-    getUserListData:{},
-    enableDisableUserData:{},
-    updatePasswordUserData:{},
-    getUserAddressListData:{},
-    getListCategoryData:{},getAllUserListData:{},reviewSellerKycData:{}
-    
-}
+    updateData: {},
+    getAdminUserDetailsData: {},
+    getAllModulePermissionData: {},
+    updateModulePermissionData: {},
+    getAllModulePermissionForUserData: {},
+    getSellerListData: {},
+    enableDisableSellerData: {},
+    createSellerData: {},
+    updateSellerData: {},
+    updatePasswordSellerData: {},
+    changePasswordData: {},
+    getUserListData: {},
+    enableDisableUserData: {},
+    updatePasswordUserData: {},
+    getUserAddressListData: {},
+    getListCategoryData: {},
+    getAllUserListData: {},
+    reviewSellerKycData: {},
+};
 
-export const getList = createApiThunkPrivate('getList', ENDPOINTS.adminAccess.subAdmins, 'GET', true)
-export const enableDisable = createApiThunkPrivate('enableDisable', (payload) => ENDPOINTS.adminAccess.subAdminModules(payload?._id || payload?.userId || payload?.id), 'PATCH')
-export const updatePassword = createApiThunkPrivate('updatePassword', '/admin-users/updatePassword', 'PUT')
-export const create = createApiThunkPrivate('create', ENDPOINTS.adminAccess.subAdmins)
-export const update = createApiThunkPrivate('update', (payload) => ENDPOINTS.adminAccess.subAdminModules(payload?._id || payload?.userId || payload?.id), 'PATCH')
-export const getAllModulePermission = createApiThunkPrivate('getAllModulePermission', ENDPOINTS.rbac.modules, 'GET', true)
-export const updateModulePermission = createApiThunkPrivate('updateModulePermission', (payload) => ENDPOINTS.adminAccess.subAdminModules(payload?._id || payload?.userId || payload?.id), 'PATCH')
-export const getAllModulePermissionForUser = createApiThunkPrivate('getAllModulePermissionForUser', (payload) => ENDPOINTS.rbac.userEffectivePermissions(payload?._id || payload?.userId || payload?.id), 'GET', true)
+export const getList = createApiThunkPrivate(
+    'getList',
+    ENDPOINTS.adminAccess.subAdmins,
+    'GET',
+    true,
+    {
+        transformParams: (params = {}) => params.ownerAdminId ? { ownerAdminId: params.ownerAdminId } : {},
+    }
+);
 
+export const enableDisable = patchMany(
+    'enableDisable',
+    ENDPOINTS.users.adminUser,
+    toUserUpdateBody,
+    'Status updated successfully'
+);
 
-//sellers//
-export const getSellerList=createApiThunkPrivate('getSellerList',ENDPOINTS.sellers.vendors,'GET')
-export const enableDisableSeller=createApiThunkPrivate('enableDisableSeller',(payload) => ENDPOINTS.sellers.vendorStatus(payload?.sellerId || payload?._id || payload?.id),'PATCH')
-export const createSeller=createApiThunkPrivate('createSeller','/seller/create')
-export const updateSeller=createApiThunkPrivate('updateSeller','/seller/update','PUT')
-export const updatePasswordSeller = createApiThunkPrivate('updatePasswordSeller', '/seller/updatePassword', 'PUT')
-export const reviewSellerKyc = createApiThunkPrivate('reviewSellerKyc', (payload) => ENDPOINTS.sellers.kycReview(payload?.sellerId || payload?._id || payload?.id), 'PATCH')
-export const changePassword=createApiThunkPrivate('changePassword','/auth/changePassword','PUT')
-///////////User///////
-export const getUserList=createApiThunkPrivate('getUserList',ENDPOINTS.users.adminUsers,'GET')
-export const enableDisableUser=createApiThunkPrivate('enableDisableUser',(payload) => ENDPOINTS.users.adminUser(payload?.userId || payload?._id || payload?.id),'PATCH')
-export const updatePasswordUser=createApiThunkPrivate('updatePasswordUser',(payload) => ENDPOINTS.users.adminUser(payload?.userId || payload?._id || payload?.id),'PATCH')
-//////////User Address////
-export const getUserAddressList=createApiThunkPrivate('getUserAddressList','/address/getList','GET')
-export const getListCategory=createApiThunkPrivate('getListCategory','/category/getList','GET')
+export const updatePassword = unsupportedThunk(
+    'updatePassword',
+    'Admin password reset for another user is not available in the backend. Use the forgot/reset password flow.'
+);
 
+export const create = createApiThunkPrivate(
+    'create',
+    ENDPOINTS.adminAccess.subAdmins,
+    'POST',
+    false,
+    { transformBody: (payload = {}) => toSubAdminCreateBody(payload, DEFAULT_PLATFORM_MODULES) }
+);
 
-export const getAllUserList=createApiThunkPrivate('getAllUserList',ENDPOINTS.users.adminUsers,'GET')
+export const update = createApiThunkPrivate(
+    'update',
+    (payload) => ENDPOINTS.users.adminUser(firstId(payload)),
+    'PATCH',
+    false,
+    { transformBody: toUserUpdateBody }
+);
 
+export const getAdminUserDetails = createApiThunkPrivate(
+    'getAdminUserDetails',
+    (payload) => ENDPOINTS.users.adminUser(firstId(payload)),
+    'GET',
+    true
+);
 
+export const getAllModulePermission = createApiThunkPrivate(
+    'getAllModulePermission',
+    ENDPOINTS.adminAccess.modules,
+    'GET',
+    true,
+    {
+        transformParams: (params = {}) => ({
+            role: params.role || 'sub-admin',
+            includePermissions: params.includePermissions !== false,
+            ...(params.roleId ? { roleId: params.roleId } : {}),
+            ...(params.roleSlug ? { roleSlug: params.roleSlug } : {}),
+        }),
+    }
+);
 
+export const updateModulePermission = createApiThunkPrivate(
+    'updateModulePermission',
+    (payload) => ENDPOINTS.adminAccess.subAdminModules(firstId(payload)),
+    'PATCH',
+    false,
+    {
+        transformBody: (payload = {}) => ({
+            allowedModules: normalizeAllowedModules(payload.allowedModules, []),
+        }),
+    }
+);
 
+export const getAllModulePermissionForUser = createApiThunkPrivate(
+    'getAllModulePermissionForUser',
+    (payload) => ENDPOINTS.users.adminUser(firstId(payload)),
+    'GET',
+    true
+);
 
-const countrySlice = createSlice({
+export const getSellerList = createApiThunkPrivate(
+    'getSellerList',
+    ENDPOINTS.sellers.vendors,
+    'GET',
+    true,
+    { transformParams: (params = {}) => toListParams(params) }
+);
+
+export const enableDisableSeller = patchMany(
+    'enableDisableSeller',
+    ENDPOINTS.sellers.vendorStatus,
+    toVendorStatusBody,
+    'Seller status updated successfully'
+);
+
+export const createSeller = createApiThunkPrivate(
+    'createSeller',
+    ENDPOINTS.auth.register,
+    'POST',
+    false,
+    { transformBody: toSellerRegisterBody }
+);
+
+export const updateSeller = createApiThunkPrivate(
+    'updateSeller',
+    (payload) => ENDPOINTS.users.adminUser(firstId(payload)),
+    'PATCH',
+    false,
+    { transformBody: toUserUpdateBody }
+);
+
+export const updatePasswordSeller = unsupportedThunk(
+    'updatePasswordSeller',
+    'Seller password reset is not available from admin APIs. Use the forgot/reset password flow.'
+);
+
+export const reviewSellerKyc = createApiThunkPrivate(
+    'reviewSellerKyc',
+    (payload) => ENDPOINTS.sellers.kycReview(payload?.sellerId || firstId(payload)),
+    'PATCH',
+    false,
+    { transformBody: toKycReviewBody }
+);
+
+export const changePassword = createApiThunkPrivate(
+    'changePassword',
+    ENDPOINTS.auth.changePassword,
+    'POST',
+    false,
+    {
+        transformBody: (payload = {}) => ({
+            currentPassword: payload.currentPassword,
+            newPassword: payload.newPassword || payload.password,
+        }),
+    }
+);
+
+export const getUserList = createApiThunkPrivate(
+    'getUserList',
+    ENDPOINTS.users.adminUsers,
+    'GET',
+    true,
+    { transformParams: (params = {}) => toListParams(params, { role: params.role || 'buyer' }) }
+);
+
+export const enableDisableUser = patchMany(
+    'enableDisableUser',
+    ENDPOINTS.users.adminUser,
+    toUserUpdateBody,
+    'Status updated successfully'
+);
+
+export const updatePasswordUser = unsupportedThunk(
+    'updatePasswordUser',
+    'User password reset is not available from admin APIs. Use the forgot/reset password flow.'
+);
+
+export const getUserAddressList = unsupportedThunk(
+    'getUserAddressList',
+    'Admin user-address listing is not exposed by the backend API.'
+);
+
+export const getListCategory = createApiThunkPrivate(
+    'getListCategory',
+    ENDPOINTS.platform.categories,
+    'GET',
+    true,
+    { transformParams: () => ({ limit: 100 }) }
+);
+
+export const getAllUserList = createApiThunkPrivate(
+    'getAllUserList',
+    ENDPOINTS.users.adminUsers,
+    'GET',
+    true,
+    { transformParams: (params = {}) => toListParams(params) }
+);
+
+const userManagementSlice = createSlice({
     name: 'user',
     initialState,
     extraReducers: builder => {
@@ -60,6 +226,7 @@ const countrySlice = createSlice({
         createExtraReducersForThunk(builder, updatePassword, 'updatePasswordData')
         createExtraReducersForThunk(builder, create, 'createData')
         createExtraReducersForThunk(builder, update, 'updateData')
+        createExtraReducersForThunk(builder, getAdminUserDetails, 'getAdminUserDetailsData')
         createExtraReducersForThunk(builder, getAllModulePermission, 'getAllModulePermissionData')
         createExtraReducersForThunk(builder, updateModulePermission, 'updateModulePermissionData')
         createExtraReducersForThunk(builder, getSellerList, 'getSellerListData')
@@ -67,23 +234,16 @@ const countrySlice = createSlice({
         createExtraReducersForThunk(builder, createSeller, 'createSellerData')
         createExtraReducersForThunk(builder, updateSeller, 'updateSellerData')
         createExtraReducersForThunk(builder, getAllModulePermissionForUser, 'getAllModulePermissionForUserData')
-        createExtraReducersForThunk(builder,updatePasswordSeller,'updatePasswordSellerData')
-        createExtraReducersForThunk(builder,reviewSellerKyc,'reviewSellerKycData')
-        createExtraReducersForThunk(builder,changePassword,'changePasswordData')
-        /////User//////////
+        createExtraReducersForThunk(builder, updatePasswordSeller, 'updatePasswordSellerData')
+        createExtraReducersForThunk(builder, reviewSellerKyc, 'reviewSellerKycData')
+        createExtraReducersForThunk(builder, changePassword, 'changePasswordData')
         createExtraReducersForThunk(builder, getUserList, 'getUserListData')
         createExtraReducersForThunk(builder, enableDisableUser, 'enableDisableUserData')
         createExtraReducersForThunk(builder, updatePasswordUser, 'updatePasswordUserData')
-        ////User Address////
-        createExtraReducersForThunk(builder,getUserAddressList,'getUserAddressListData')
-        ////Category///////
-        createExtraReducersForThunk(builder,getListCategory,'getListCategoryData')
-
-
-        createExtraReducersForThunk(builder,getAllUserList,'getAllUserListData')
-
-
+        createExtraReducersForThunk(builder, getUserAddressList, 'getUserAddressListData')
+        createExtraReducersForThunk(builder, getListCategory, 'getListCategoryData')
+        createExtraReducersForThunk(builder, getAllUserList, 'getAllUserListData')
     }
 })
 
-export default countrySlice.reducer
+export default userManagementSlice.reducer

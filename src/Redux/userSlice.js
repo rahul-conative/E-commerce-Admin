@@ -43,7 +43,7 @@ export const resetPassword = createAsyncThunk("admin/setNewPassword", async (fil
 });
 
 export const getProfile = createAsyncThunk("admin/getProfile", async (filters) => {
-  const response = await apiRequest('GET', '/me/getProfile', filters);
+  const response = await apiRequest('GET', '/users/me', filters);
   return response;
 });
 

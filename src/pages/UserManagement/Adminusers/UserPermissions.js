@@ -1,117 +1,111 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import TableData from '../../../components/Atoms/TableData/TableData';
 import SearchComponent from '../../../components/Atoms/New Table/NewTable';
 import { useParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { getAllModulePermission, getAllModulePermissionForUser, updateModulePermission } from '../../../Redux/userManagementSlice';
+import { getAdminUserDetails, getAllModulePermission, updateModulePermission } from '../../../Redux/userManagementSlice';
 import { toast } from 'sonner';
 import Loader from '../../../components/Loader/Loader';
 import PermissionsSelector from '../../../components/Atoms/PermissionsTab/PermissionsSelector';
 
+const ACTION_ALIASES = {
+    create: 'add',
+    update: 'edit',
+    approve: 'approval',
+    review: 'approval',
+    manage: 'status',
+    action: 'status',
+};
 
+const getPayload = (sliceData) => sliceData?.data?.data || sliceData?.normalized?.data || {};
 
-const UserPermissions = ({setModuleName}) => {
+const getModuleActions = (module) => {
+    const actions = (module.permissions || [])
+        .map((permission) => ACTION_ALIASES[permission.action] || permission.action)
+        .filter(Boolean);
+    const unique = Array.from(new Set(['view', ...actions]));
+    return unique.filter((action) => ['view', 'add', 'edit', 'delete', 'status', 'approval'].includes(action));
+};
+
+const UserPermissions = ({ setModuleName }) => {
     const { id } = useParams();
     const dispatch = useDispatch();
     const selector = useSelector(state => state.user);
     const [permissions, setPermissions] = useState([]);
     const [filters, setFilters] = useState({ search: '' });
-    const [userName, setUserName] = useState([])
+    const [userName, setUserName] = useState('');
 
     useEffect(() => {
         if (id) {
-            dispatch(getAllModulePermissionForUser({ _id: id, isUpdate: true }));
+            dispatch(getAdminUserDetails({ _id: id }));
+            dispatch(getAllModulePermission({ role: 'sub-admin', includePermissions: true }));
         }
     }, [id, dispatch]);
 
     useEffect(() => {
-        if (selector?.getAllModulePermissionForUserData?.data?.data) {
-            const apiData = selector.getAllModulePermissionForUserData.data.data;
-            const firstUserName = apiData?.[0]?.role_id?.userName || '';
-            setUserName(firstUserName);
-            setModuleName(firstUserName)
+        const user = getPayload(selector?.getAdminUserDetailsData);
+        const modulePayload = getPayload(selector?.getAllModulePermissionData);
+        const modules = modulePayload?.modules || modulePayload?.list || [];
+        const allowedModules = Array.isArray(user?.allowedModules) ? user.allowedModules : [];
+        const label = user?.full_name || user?.userName || user?.email || '';
 
-            const formattedPermissions = apiData.map(item => ({
-                id: item._id,
-                module: item.module_code.name,
-                tab: item.module_code.tab,
-                permissions: [
-                    item.view && "view",
-                    item.add && "add",
-                    item.edit && "edit",
-                    item.delete && "delete",
-                    item.status && "status",
-                    item.approval && "approval",
-                    item.none && "none"
-                ].filter(Boolean)
-            }));
-            setPermissions(formattedPermissions);
-        }
-    }, [selector?.getAllModulePermissionForUserData]);
+        setUserName(label);
+        if (setModuleName) setModuleName(label);
 
-    const handlePermissionChange = (permissionId, newPermissions) => {
-        let finalPermissions = [...newPermissions];
-
-        if (finalPermissions.includes("none")) {
-            finalPermissions = ["none"];
-        } else {
-            if ((finalPermissions.includes("add") || finalPermissions.includes("edit")) && !finalPermissions.includes("view")) {
-                finalPermissions.push("view");
-            }
-            if (!finalPermissions.includes("view")) {
-                finalPermissions = finalPermissions.filter(perm => perm !== "add" && perm !== "edit");
-            }
+        if (!modules.length) {
+            setPermissions([]);
+            return;
         }
 
-        setPermissions(prev =>
-            prev.map(item =>
-                item.id === permissionId ? { ...item, permissions: finalPermissions } : item
-            )
-        );
+        setPermissions(modules.map((module) => {
+            const selected = allowedModules.includes(module.slug);
+            return {
+                id: module.slug,
+                module: module.name || module.slug,
+                tab: module.slug,
+                availablePermissions: getModuleActions(module),
+                permissions: selected ? getModuleActions(module) : ['none'],
+            };
+        }));
+    }, [selector?.getAdminUserDetailsData, selector?.getAllModulePermissionData, setModuleName]);
 
-        const apiPayload = {
-            "_id": permissionId,
-            "view": finalPermissions.includes("view") && !finalPermissions.includes("none"),
-            "add": finalPermissions.includes("add") && !finalPermissions.includes("none"),
-            "edit": finalPermissions.includes("edit") && !finalPermissions.includes("none"),
-            "delete": finalPermissions.includes("delete") && !finalPermissions.includes("none"),
-            "status": finalPermissions.includes("status") && !finalPermissions.includes("none"),
-            "approval": finalPermissions.includes("approval") && !finalPermissions.includes("none"),
-        };
+    const assignedModules = (items) => items
+        .filter((item) => item.permissions.length && !item.permissions.includes('none'))
+        .map((item) => item.id);
 
-        dispatch(updateModulePermission(apiPayload))
+    const handlePermissionChange = useCallback((permissionId, newPermissions) => {
+        const previous = permissions;
+        const next = permissions.map((item) => {
+            if (item.id !== permissionId) return item;
+            const selected = newPermissions.includes('none') || !newPermissions.length
+                ? ['none']
+                : item.availablePermissions;
+            return { ...item, permissions: selected };
+        });
+        const allowedModules = assignedModules(next);
+
+        if (!allowedModules.length) {
+            toast.error('At least one module is required for this admin user.');
+            return;
+        }
+
+        setPermissions(next);
+        dispatch(updateModulePermission({ _id: id, allowedModules }))
+            .unwrap()
             .then((response) => {
-                toast.success(response?.message || 'Permission Update Successfully!')
+                toast.success(response?.message || 'Permission updated successfully');
+                dispatch(getAdminUserDetails({ _id: id }));
             })
             .catch((error) => {
-                toast.error(error || 'Failed to update !')
-                setPermissions(prev =>
-                    prev.map(item => {
-                        if (item.id === permissionId) {
-                            const originalItem = selector?.getAllModulePermissionForUserData?.data?.data?.find(apiItem => apiItem._id === permissionId);
-                            if (originalItem) {
-                                const originalPermissions = [
-                                    originalItem.view && "view",
-                                    originalItem.add && "add",
-                                    originalItem.edit && "edit",
-                                    originalItem.delete && "delete",
-                                    originalItem.status && "status",
-                                    originalItem.approval && "approval",
-                                    originalItem.none && "none"
-                                ].filter(Boolean);
-                                return { ...item, permissions: originalPermissions };
-                            }
-                        }
-                        return item;
-                    })
-                );
+                toast.error(error || 'Failed to update permissions');
+                setPermissions(previous);
             });
-    };
+    }, [permissions, dispatch, id]);
 
     const filteredPermissions = useMemo(() => {
         return permissions.filter(permission =>
-            permission.module.toLowerCase().includes(filters.search.toLowerCase()) ||
-            permission.tab.toLowerCase().includes(filters.search.toLowerCase())
+            String(permission.module || '').toLowerCase().includes(filters.search.toLowerCase()) ||
+            String(permission.tab || '').toLowerCase().includes(filters.search.toLowerCase())
         );
     }, [permissions, filters.search]);
 
@@ -119,6 +113,7 @@ const UserPermissions = ({setModuleName}) => {
         return filteredPermissions.map((permission) => [
             <div key={`module-${permission.id}`}>
                 <div className="font-medium capitalize">{permission.module}</div>
+                <div className="text-xs text-gray-500">{permission.tab}</div>
             </div>,
             <PermissionsSelector
                 key={`perm-${permission.id}`}
@@ -127,8 +122,7 @@ const UserPermissions = ({setModuleName}) => {
                 onChange={(value) => handlePermissionChange(permission.id, value)}
             />,
         ]);
-    }, [filteredPermissions]);
-
+    }, [filteredPermissions, handlePermissionChange]);
 
     return (
         <div className="p-6 max-w-7xl mx-auto space-y-6">

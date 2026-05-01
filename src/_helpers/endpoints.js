@@ -10,7 +10,9 @@ const byPanelFn = (adminBuilder, sellerBuilder = adminBuilder) => (...args) =>
 
 export const ENDPOINTS = {
   auth: {
+    register: "/auth/register",
     login: "/auth/login",
+    social: "/auth/social",
     status: "/auth/status",
     refresh: "/auth/refresh",
     me: "/users/me",
@@ -33,6 +35,7 @@ export const ENDPOINTS = {
     myAddress: (addressId) => `/users/me/addresses/${addressId}`,
   },
   adminAccess: {
+    modules: "/admin/access/modules",
     admins: "/admin/access/admins",
     subAdmins: byPanel("/admin/access/sub-admins", "/sellers/me/sub-admins"),
     subAdminModules: byPanelFn(
@@ -103,6 +106,7 @@ export const ENDPOINTS = {
     mine: "/returns/my-returns",
     approve: (returnId) => `/returns/${returnId}/approve`,
     refund: (returnId) => `/returns/${returnId}/refund`,
+    analytics: "/admin/returns/analytics",
   },
   notifications: {
     mine: "/notifications/me",
@@ -110,8 +114,12 @@ export const ENDPOINTS = {
   },
   analytics: {
     seller: "/analytics",
+    realtime: "/admin/analytics/realtime",
+    returns: "/admin/returns/analytics",
+    chargebacks: "/admin/chargebacks",
   },
   rbac: {
+    permissionManagementModules: "/rbac/permission-management/modules",
     modules: "/rbac/modules",
     module: (moduleId) => `/rbac/modules/${moduleId}`,
     permissions: "/rbac/permissions",
@@ -127,6 +135,29 @@ export const ENDPOINTS = {
     userRoles: (userId) => `/rbac/users/${userId}/roles`,
     userRoleCheck: (userId) => `/rbac/users/${userId}/roles/check`,
     userRolesBulk: (userId) => `/rbac/users/${userId}/roles/bulk`,
+  },
+  platform: {
+    apiKeys: "/admin/platform/api-keys",
+    webhooks: "/admin/platform/webhooks",
+    featureFlags: "/admin/platform/feature-flags",
+    subscriptionPlans: "/admin/platform/subscription-plans",
+    subscriptionPlan: (planId) => `/admin/platform/subscription-plans/${planId}`,
+    subscriptions: "/admin/platform/subscriptions",
+    subscriptionStatus: (subscriptionId) => `/admin/platform/subscriptions/${subscriptionId}/status`,
+    feeConfig: "/admin/platform/fee-config",
+    feeConfigDetail: (configId) => `/admin/platform/fee-config/${configId}`,
+    categories: "/admin/platform/categories",
+    category: (categoryKey) => `/admin/platform/categories/${categoryKey}`,
+    productFamilies: "/admin/platform/product-families",
+    productFamily: (familyCode) => `/admin/platform/product-families/${familyCode}`,
+    productVariants: "/admin/platform/product-variants",
+    productVariant: (variantId) => `/admin/platform/product-variants/${variantId}`,
+    hsnCodes: "/admin/platform/hsn-codes",
+    hsnCode: (hsnCode) => `/admin/platform/hsn-codes/${hsnCode}`,
+    geography: "/admin/platform/geography",
+    geographyDetail: (countryCode) => `/admin/platform/geography/${countryCode}`,
+    contentPages: "/admin/platform/content-pages",
+    contentPage: (slug) => `/admin/platform/content-pages/${slug}`,
   },
   system: {
     health: "/admin/system/health",

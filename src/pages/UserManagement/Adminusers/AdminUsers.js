@@ -319,7 +319,7 @@ const AdminUsers = () => {
           setIsOpenPassword(true);
         }}
         showDeleteButton={false}
-        showPasswordButton={true}
+        showPasswordButton={false}
         showLinkButton={false}
         userPermissions={true}
         onPermissionClick={() => handleUserPermission(user)}
@@ -697,6 +697,7 @@ const AdminUsers = () => {
               error={errors.email}
               maxLength={50}
               required
+              disabled
             />
           </div>
           <div className='flex justify-between items-center border p-3'>

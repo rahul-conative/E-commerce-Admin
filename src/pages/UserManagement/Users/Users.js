@@ -319,7 +319,7 @@ const Users = () => {
         }}
         showEditButton={false}
         showDeleteButton={false}
-        showPasswordButton={true}
+        showPasswordButton={false}
         showLinkButton={false}
         userPermissions={false}
         onPermissionClick={() => handleUserPermission(user)}

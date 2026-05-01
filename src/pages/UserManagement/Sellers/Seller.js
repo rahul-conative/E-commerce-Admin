@@ -23,6 +23,7 @@ const Sellers = () => {
         full_name: '',
         userName: '',
         email: '',
+        phone: '',
         password: '',
         confirmPassword: '',
         isDisable: false
@@ -114,6 +115,13 @@ const Sellers = () => {
             isValid = false;
         }
         if (!isEdit) {
+            if (!formData?.phone?.trim()) {
+                newErrors.phone = 'Phone number is required';
+                isValid = false;
+            } else if (!/^\d{10,15}$/.test(formData.phone.trim())) {
+                newErrors.phone = 'Phone number must be 10 to 15 digits';
+                isValid = false;
+            }
             if (!formData?.password?.trim()) {
                 newErrors.password = 'Password is required';
                 isValid = false;
@@ -154,6 +162,7 @@ const Sellers = () => {
             full_name: '',
             userName: '',
             email: '',
+            phone: '',
             password: '',
             confirmPassword: '',
             isDisable: false
@@ -167,6 +176,7 @@ const Sellers = () => {
             full_name: '',
             userName: '',
             email: '',
+            phone: '',
             password: '',
             confirmPassword: '',
             isDisable: false
@@ -183,6 +193,7 @@ const Sellers = () => {
                 full_name: formData.full_name.trim(),
                 userName: formData.userName.trim(),
                 email: formData.email.trim(),
+                phone: formData.phone.trim(),
                 password: formData.password,
                 confirmPassword: formData.confirmPassword,
                 isDisable: formData.isDisable
@@ -475,10 +486,7 @@ const Sellers = () => {
         <ToggleButton
             key={`toggle-${user._id}`}
             isToggle={!user.isDisable}
-            handleClick={() => {
-                handleToggle(user);
-                handleDisableFunc();
-            }}
+            handleClick={() => handleToggle(user)}
 
         />,
         <span key={`actions-${user._id}`}>
@@ -502,7 +510,7 @@ const Sellers = () => {
                 }}
                 showDeleteButton={true}
                 showLinkButton={false}
-                showPasswordButton={true}
+                showPasswordButton={false}
                 showEditButton={true}
             />
         </span>,
@@ -561,11 +569,11 @@ const Sellers = () => {
                                 <input
                                     type="checkbox"
                                     className='w-4 h-4 border border-[#4a4a4f] rounded bg-transparent peer-checked:bg-[#0055ff] peer-checked:border-[#0055ff] transition-all duration-300'
-                                    checked={selectedRow.length > 0 && selectedRow.length === getListData.list.length}
+                                    checked={selectedRow.length > 0 && selectedRow.length === (getListData?.list?.length || 0)}
                                     onChange={handleSelectAllChange}
                                     ref={el => {
                                         if (el) {
-                                            if (selectedRow.length > 0 && selectedRow.length < getListData.list.length) {
+                                            if (selectedRow.length > 0 && selectedRow.length < (getListData?.list?.length || 0)) {
                                                 el.indeterminate = false; // show minus
                                             } else {
                                                 el.indeterminate = false; // no minus
@@ -652,6 +660,18 @@ const Sellers = () => {
                             required
                         />
                     </div>
+                    <div className='p-4'>
+                        <FormInput
+                            label="Phone"
+                            name="phone"
+                            type="text"
+                            value={formData.phone}
+                            onChange={handleInputChange}
+                            error={errors.phone}
+                            maxLength={15}
+                            required
+                        />
+                    </div>
                     <div className='p-4 flex space-x-4'>
                         <div className="w-1/2">
                             <FormInput
@@ -735,6 +755,7 @@ const Sellers = () => {
                             error={errors.email}
                             maxLength={50}
                             required
+                            disabled
                         />
                     </div>
                     <div className='flex justify-between items-center border p-3'>

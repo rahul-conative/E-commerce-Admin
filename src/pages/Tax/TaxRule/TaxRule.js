@@ -222,10 +222,11 @@ const TaxRule = () => {
         const addOptions = (categories, prefix = '') => {
             if (!Array.isArray(categories)) return;
             categories.forEach(category => {
-                const label = prefix ? `${prefix} > ${category.name}` : category.name;
+                const categoryName = category.name || category.title || category.categoryKey;
+                const label = prefix ? `${prefix} > ${categoryName}` : categoryName;
 
                 options.push({
-                    value: String(category._id),
+                    value: String(category._id || category.categoryKey),
                     label,
                 });
 
@@ -234,7 +235,8 @@ const TaxRule = () => {
                 }
             });
         };
-        addOptions(productSelector?.getListCategoryData?.data?.data);
+        const categoryPayload = productSelector?.getListCategoryData?.data?.data;
+        addOptions(Array.isArray(categoryPayload) ? categoryPayload : categoryPayload?.list || []);
         return options;
     }, [productSelector.getListCategoryData]);
     const tableRows = getListTaxRuleData?.map((rule) => [

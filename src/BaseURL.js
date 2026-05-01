@@ -1,7 +1,3 @@
-// export const baseURL = 'https://Sam Global.jamsara.com/api/v1/'
+const baseURL = process.env.REACT_APP_API_BASE_URL || 'http://localhost:4000/api/v1/';
 
-// export const baseURL = `https://dev-eyision.jamsara.com/api/v1/`
-// export const baseURL  = `https://Sam Global.jamsara.com/api/v1/`
-export const baseURL  = `http://localhost:3000/api/v1/`
-
-
+export default baseURL;

@@ -34,6 +34,12 @@ const axiosImage = axios.create({
     headers: { 'Content-Type': 'multipart/form-data' },
 });
 
+const getApiMessage = (data, fallback) =>
+    data?.error?.message ||
+    data?.message ||
+    (Array.isArray(data?.error) ? data.error[0]?.message : null) ||
+    fallback;
+
 const authRequestInterceptor = (config) => {
     const authData = sessionStorageGetItem();
     const token = authData?.token || localStorage.getItem("accessToken");
@@ -50,27 +56,26 @@ const errorResponseInterceptor = (error) => {
         return Promise.reject({ message: "Network error. Please try again." });
     }
 
-    switch (error.response.status) {
+    const data = error.response.data || {};
+    const status = error.response.status;
+    const fallback = status === 403
+        ? "Access denied. Insufficient permissions."
+        : status === 500
+            ? "Internal server error. Please try again later."
+            : "An unknown error occurred";
 
-        case 403:
-            return Promise.reject({
-                message: error.response.data?.message || "Access denied. Insufficient permissions."
-            });
-        case 500:
-            return Promise.reject({ message: "Internal server error. Please try again later." });
-        default:
-            return Promise.reject(error.response.data || { message: "An unknown error occurred" });
-    }
+    return Promise.reject({
+        ...data,
+        status,
+        message: getApiMessage(data, fallback),
+    });
 };
 
-// Add interceptors to authenticated instances
 [axiosPrivate, axiosImage].forEach(instance => {
     instance.interceptors.request.use(authRequestInterceptor);
     instance.interceptors.response.use(
         (response) => {
-            // Handle session expiration based on custom API code
             if (response?.data?.code === 3) {
-                // window.location.href = "/login";
                 return Promise.reject({ message: "Session expired" });
             }
             return response;
@@ -79,13 +84,11 @@ const errorResponseInterceptor = (error) => {
     );
 });
 
-// Public instance only needs error handling
 axiosPublic.interceptors.response.use(
     (response) => response,
     errorResponseInterceptor
 );
 
-// Image upload helper function
 const uploadImageDirect = async (apiPath, formData) => {
     try {
         const response = await axiosImage.post(apiPath, formData);

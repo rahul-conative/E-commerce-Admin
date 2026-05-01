@@ -14,7 +14,18 @@ const getSessionToken = () => {
   }
 };
 
-// Function to set headers
+const normalizeApiError = (error) => {
+  const data = error?.response?.data;
+  return {
+    ...(data || {}),
+    message:
+      data?.error?.message ||
+      data?.message ||
+      error?.message ||
+      'Unknown error occurred',
+  };
+};
+
 export const setHeaders = () => {
   const user = localStorage.getItem('accessToken') || getSessionToken();
 
@@ -62,14 +73,11 @@ export const apiRequest = async (method, endpoint, data, contentType = "json", t
     }
 
     const response = await apiClient(config);
-
-
     return response.data;
   } catch (error) {
-    throw error.response ? error.response.data : { message: error?.message || 'Unknown error occurred' };
+    throw normalizeApiError(error);
   }
 };
-
 
 export const apiRequestImage = async (method, endpoint, data) => {
   let user = localStorage.getItem('accessToken');
@@ -87,6 +95,6 @@ export const apiRequestImage = async (method, endpoint, data) => {
 
     return response.data;
   } catch (error) {
-    throw error.response ? error.response.data : { message: 'Unknown error occurred' };
+    throw normalizeApiError(error);
   }
 };

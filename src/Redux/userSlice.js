@@ -1,5 +1,5 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import { apiRequest, apiRequestImage } from '../_helpers/apiConfig';
+import { apiRequest } from '../_helpers/apiConfig';
 
 export const adminLogin = createAsyncThunk("user/login", async (credentials, { rejectWithValue }) => {
   try {
@@ -43,7 +43,7 @@ export const resetPassword = createAsyncThunk("admin/setNewPassword", async (fil
 });
 
 export const getProfile = createAsyncThunk("admin/getProfile", async (filters) => {
-  const response = await apiRequest('GET', '/auth/getProfile', filters);
+  const response = await apiRequest('GET', '/me/getProfile', filters);
   return response;
 });
 
@@ -52,22 +52,6 @@ export const updateProfile = createAsyncThunk("admin/update-profile", async (fil
   return response;
 });
 
-
-
-
-
-export const storeLogin = createAsyncThunk("auth/store-login", async (credentials, { rejectWithValue }) => {
-  try {
-    const response = await apiRequest('POST', '/auth/store-login', credentials);
-
-    if (!response.data || !response.data.token) {
-      throw new Error(response.message || 'Invalid credentials');
-    }
-    return response;
-  } catch (error) {
-    return rejectWithValue(error.response?.data?.message || error.message || 'Login failed');
-  }
-});
 
 
 
@@ -133,25 +117,6 @@ const authSlice = createSlice({
         state.loading = false;
         state.error = action.error.message;
       })
-
-
-      .addCase(storeLogin.pending, (state) => {
-        state.loading = true;
-        state.error = null;
-      })
-      .addCase(storeLogin.fulfilled, (state, action) => {
-        state.loading = false;
-        state.user = action.payload;
-        localStorage.setItem('accessToken', action.payload.data.token);
-      })
-      .addCase(storeLogin.rejected, (state, action) => {
-        state.loading = false;
-        state.error = action.error.message;
-      })
-
-
-
-
   },
 });
 

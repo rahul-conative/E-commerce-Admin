@@ -11,15 +11,20 @@ import VerifyOtp from "../pages/verifyOtp/VerifyOtp";
 import ResetPassword from "../pages/ResetPassword/ResetPassword";
 import { useLoader } from "../context/LoaderContext";
 import Loader from "./Loader/Loader";
-import StoreLogin from "../pages/StoreLogin/StoreLogin";
 import AuthLayout from "./Layout/authLayout";
 import SellerOnboarding from "../pages/SellerOnboarding/SellerOnboarding";
 import { fetchAuthStatus } from "../Redux/seller-slice";
 import KYCStatusLayout from './Layout/kycLayout';
 import { useKYC } from '../context/KycContext';
+import {
+  clearStoredAuth,
+  getStoredRole,
+  isAllowedRoleForCurrentPanel,
+} from "../_helpers/authStorage";
+import { isSellerPanel } from "../_helpers/panelConfig";
 const App = () => {
   const dispatch = useDispatch();
-  const {step, currentSection} = useKYC();
+  const { currentSection } = useKYC();
   const { seller } = useSelector((state) => state);
   const [bootstrapped, setBootstrapped] = useState(false);
   const hasAnyToken = useMemo(
@@ -76,9 +81,16 @@ const App = () => {
           </>
         } />
 
-        {/* 🔹 Show StoreLogin alone, without LoaderWrapper */}
-        <Route path="/store/login" element={<StoreLogin />} />
-        <Route path="/seller/onboarding" element={<KYCStatusLayout currentSection={currentSection}><SellerOnboarding /></KYCStatusLayout>} />
+        <Route
+          path="/seller/onboarding"
+          element={
+            isSellerPanel() ? (
+              <KYCStatusLayout currentSection={currentSection}><SellerOnboarding /></KYCStatusLayout>
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
+        />
       </Routes>
 
       <ToastContainer />
@@ -89,8 +101,13 @@ const App = () => {
 const PrivateRoute = ({ component: Component, flowState, ...rest }) => {
   const isAuthenticated = localStorage.getItem('accessToken');
   const hasOnboardingToken = localStorage.getItem("sellerOnboardingToken");
-  if (flowState?.requiresOnboarding || hasOnboardingToken) {
+  const role = getStoredRole() || flowState?.role;
+  if (isSellerPanel() && (flowState?.requiresOnboarding || hasOnboardingToken)) {
     return <Navigate to="/seller/onboarding" />;
+  }
+  if (isAuthenticated && role && !isAllowedRoleForCurrentPanel(role)) {
+    clearStoredAuth();
+    return <Navigate to="/login" />;
   }
   return isAuthenticated ? <Component {...rest} /> : <Navigate to="/login" />;
 };
@@ -100,14 +117,21 @@ const PrivateRoute = ({ component: Component, flowState, ...rest }) => {
 const PublicRoute = ({ component: Component, flowState, ...rest }) => {
   const isAuthenticated = localStorage.getItem("accessToken");
   const hasOnboardingToken = localStorage.getItem("sellerOnboardingToken");
-  if (flowState?.requiresOnboarding || hasOnboardingToken) {
+  const role = getStoredRole() || flowState?.role;
+  const sellerPanel = isSellerPanel();
+  if (sellerPanel && (flowState?.requiresOnboarding || hasOnboardingToken)) {
     return <Navigate to="/seller/onboarding" />;
   }
-  if (isAuthenticated && flowState?.accountStatus === "active") {
+  if (isAuthenticated && role && !isAllowedRoleForCurrentPanel(role)) {
+    clearStoredAuth();
+  } else if (isAuthenticated && (!flowState || flowState?.accountStatus === "active")) {
     return <Navigate to="/app/home" />;
   }
   return (
-    <AuthLayout>
+    <AuthLayout
+      title={sellerPanel ? "Welcome Back, Seller" : "Admin Portal"}
+      subtitle={sellerPanel ? "Login to manage onboarding, products, and orders" : "Login to manage platform operations"}
+    >
       <Component {...rest} />
     </AuthLayout>
   );

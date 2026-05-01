@@ -213,6 +213,8 @@ const sellerSlice = createSlice({
         state.loading = false;
         if (!action.payload) return;
         state.flowState = action.payload;
+        state.kycSubmitted = !!action.payload?.checklist?.kycSubmitted;
+        state.profileSubmitted = !!action.payload?.checklist?.profileCompleted;
         const requiresOnboarding = !!action.payload?.requiresOnboarding;
         state.onboardingRequired = requiresOnboarding;
         state.authMode = requiresOnboarding ? "onboarding" : "authenticated";

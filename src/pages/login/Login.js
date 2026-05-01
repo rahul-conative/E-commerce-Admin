@@ -4,13 +4,16 @@ import { useNavigate } from "react-router";
 import {
   adminLogin,
   forgotPassword,
+  normalizeAuthPayload,
   verifyOtp,
+  verifySellerLoginOtp,
   resetPassword,
   registerWithOtp,
   verifyRegistration,
-  resendOtp
+  resendOtp,
+  sendOtp
 } from "../../Redux/auth-Slice";
-import { startSellerOnboarding } from "../../Redux/seller-slice";
+import { startAuthenticatedSession, startSellerOnboarding } from "../../Redux/seller-slice";
 import { showError } from "../../Redux/alertSlice";
 import FormLayout from "../../components/FormLayout/FormLayout";
 import Checkbox from "../../components/Atoms/Checkbox/Checkbox";
@@ -20,12 +23,20 @@ import Loader from "../../components/Loader/Loader";
 import { CiUser, CiLock } from "react-icons/ci";
 import FormSubmitButton from "../../components/Atoms/FormButton/FormSubmitButton";
 import { toast } from "sonner";
+import { isSellerPanel, PANEL_MODES } from "../../_helpers/panelConfig";
+import {
+  clearStoredAuth,
+  isAllowedRoleForPanel,
+  setStoredAuth,
+} from "../../_helpers/authStorage";
 
 const Login = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { authSlice } = useSelector((state) => state);
   const { loading } = authSlice || {};
+  const sellerPanel = isSellerPanel();
+  const panelMode = sellerPanel ? PANEL_MODES.SELLER : PANEL_MODES.ADMIN;
   const [loginError, setLoginError] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
   const [formState, setFormState] = useState("login");
@@ -57,7 +68,7 @@ const Login = () => {
   const codeInputRefs = Array(6).fill().map(() => React.createRef());
 
   useEffect(() => {
-    localStorage.removeItem("EcomAdmin");
+    clearStoredAuth();
     const savedCredentials = localStorage.getItem("EcomAdminRemember");
     if (savedCredentials) {
       try {
@@ -94,11 +105,17 @@ const Login = () => {
         isValid = false;
       }
 
-      if (!formFields.password.trim()) {
+      if (!sellerPanel && !formFields.password.trim()) {
         errors.password = "Password is required.";
         isValid = false;
-      } else if (formFields.password.length < 6) {
+      } else if (!sellerPanel && formFields.password.length < 6) {
         errors.password = "Password must be at least 6 characters long.";
+        isValid = false;
+      }
+    } else if (formState === "sellerLoginVerification") {
+      const code = verificationCode.join("");
+      if (code.length !== 6) {
+        errors.verificationCode = "Please enter the complete verification code.";
         isValid = false;
       }
     } else if (formState === "forgotPassword") {
@@ -137,6 +154,10 @@ const Login = () => {
         isValid = false;
       }
     } else if (formState === "register") {
+      if (!sellerPanel) {
+        errors.registerEmail = "Registration is available only on the seller panel.";
+        isValid = false;
+      }
       if (!formFields.firstName.trim()) {
         errors.firstName = "First name is required";
         isValid = false;
@@ -180,9 +201,13 @@ const Login = () => {
 
     setFormErrors(errors);
     return isValid;
-  }, [formState, formFields, verificationCode]);
+  }, [formState, formFields, sellerPanel, verificationCode]);
   const handleRegisterSubmit = async (e) => {
     e.preventDefault();
+    if (!sellerPanel) {
+      toast.error("Admin accounts are created by a super admin. Please use admin login.");
+      return;
+    }
 
     if (!validateLoginFields()) {
       setFormAnimation("shake");
@@ -205,7 +230,7 @@ const Login = () => {
       );
 
       if (!response?.error) {
-        toast.success(response.payload?.data?.message);
+        toast.success(response.payload?.data?.message || response.payload?.message || "OTP sent successfully");
         setFormState("registerVerification");
       } else {
         toast.error(response.payload);
@@ -234,13 +259,13 @@ const Login = () => {
       );
 
       if (!response?.error) {
-        const data = response?.payload?.data || response?.payload;
-        if (data?.requiresOnboarding && data?.onboardingToken) {
+        const auth = normalizeAuthPayload(response?.payload);
+        if (auth.requiresOnboarding && auth.onboardingToken) {
           dispatch(
             startSellerOnboarding({
-              onboardingToken: data.onboardingToken,
-              user: data.user || null,
-              flowState: data.flowState || null,
+              onboardingToken: auth.onboardingToken,
+              user: auth.user || null,
+              flowState: auth.flowState || null,
             })
           );
           toast.success("Verification complete. Continue seller onboarding.");
@@ -317,7 +342,13 @@ const Login = () => {
       forgotEmail: "",
       forgotOtp: "",
       newPassword: "",
-      confirmNewPassword: ""
+      confirmNewPassword: "",
+      firstName: "",
+      lastName: "",
+      phone: "",
+      registerEmail: "",
+      registerPassword: "",
+      referralCode: ""
     });
     setVerificationCode(["", "", "", "", "", ""]);
     setRememberMe(false);
@@ -327,7 +358,12 @@ const Login = () => {
       forgotEmail: null,
       verificationCode: null,
       newPassword: null,
-      confirmNewPassword: null
+      confirmNewPassword: null,
+      firstName: null,
+      lastName: null,
+      phone: null,
+      registerEmail: null,
+      registerPassword: null,
     });
   }, []);
 
@@ -339,6 +375,39 @@ const Login = () => {
     }
   }, [rememberMe]);
 
+  const persistAuthenticatedSession = useCallback((auth) => {
+    const user = auth.user || {};
+    const role = auth.role;
+    const sessionUser = {
+      ...user,
+      userId: user.id || user._id || user.userId,
+      token: auth.accessToken,
+      refreshToken: auth.refreshToken,
+      role,
+      roleId: role,
+      allowedModules: auth.allowedModules || [],
+    };
+
+    setStoredAuth({
+      accessToken: auth.accessToken,
+      refreshToken: auth.refreshToken,
+      user,
+      role,
+      allowedModules: auth.allowedModules || [],
+    });
+    sessionStorage.setItem("EcomAdmin", JSON.stringify(sessionUser));
+
+    if (sellerPanel) {
+      dispatch(
+        startAuthenticatedSession({
+          accessToken: auth.accessToken,
+          refreshToken: auth.refreshToken,
+          flowState: auth.flowState,
+        })
+      );
+    }
+  }, [dispatch, sellerPanel]);
+
   const handleApiResponse = useCallback((res, currentFormState) => {
     if (res?.error) {
       toast.error(res.payload || res?.error?.message)
@@ -347,18 +416,43 @@ const Login = () => {
       return false;
     }
     setFormAnimation("success-animation");
-    toast.success(res.payload?.message || res.payload?.raw?.message || "Success")
+    if (currentFormState !== "login") {
+      toast.success(res.payload?.data?.message || res.payload?.message || res.payload?.raw?.message || "Success");
+    }
     setTimeout(() => {
       if (currentFormState === "login") {
-        const data = res?.payload || {};
-        sessionStorage.setItem("EcomAdmin", JSON.stringify({
-          ...(data?.user || {}),
-          token: data?.accessToken,
-          refreshToken: data?.refreshToken,
-          role: data?.role,
-          roleId: data?.role,
-          allowedModules: data?.allowedModules || [],
-        }));
+        const auth = normalizeAuthPayload(res?.payload);
+        if (auth.requiresOnboarding && auth.onboardingToken) {
+          if (!sellerPanel) {
+            clearStoredAuth();
+            toast.error("Seller onboarding belongs in the seller panel.");
+            return;
+          }
+          dispatch(
+            startSellerOnboarding({
+              onboardingToken: auth.onboardingToken,
+              user: auth.user || null,
+              flowState: auth.flowState || null,
+            })
+          );
+          toast.success("Continue seller onboarding.");
+          navigate("/seller/onboarding");
+          return;
+        }
+
+        if (!auth.accessToken) {
+          toast.error("Login did not return an access token.");
+          return;
+        }
+
+        if (!isAllowedRoleForPanel(auth.role, panelMode)) {
+          clearStoredAuth();
+          toast.error(sellerPanel ? "Please use a seller account for this panel." : "Please use an admin account for this panel.");
+          return;
+        }
+
+        persistAuthenticatedSession(auth);
+        toast.success("Login successful");
         resetForm();
         navigate("/app/home");
       } else if (currentFormState === "forgotPassword") {
@@ -377,7 +471,7 @@ const Login = () => {
 
     return true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dispatch, navigate, resetForm, verificationCode]);
+  }, [dispatch, navigate, panelMode, persistAuthenticatedSession, resetForm, sellerPanel, verificationCode]);
 
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
@@ -392,6 +486,20 @@ const Login = () => {
 
     try {
       setFormAnimation("loading");
+      if (sellerPanel) {
+        const response = await dispatch(sendOtp({ email, purpose: "login" }));
+        if (response?.error) {
+          toast.error(response.payload || "Failed to send login OTP");
+          setFormAnimation("error");
+          setTimeout(() => setFormAnimation("slide-in"), 500);
+          return;
+        }
+        toast.success(response?.payload?.data?.message || response?.payload?.message || "OTP sent successfully");
+        setVerificationCode(["", "", "", "", "", ""]);
+        setFormState("sellerLoginVerification");
+        return;
+      }
+
       const response = await dispatch(adminLogin({
         email,
         password
@@ -399,6 +507,28 @@ const Login = () => {
       handleApiResponse(response, "login");
     } catch (error) {
       toast.error("Login failed. Please try again.")
+    }
+  };
+
+  const handleSellerLoginOtpSubmit = async (e) => {
+    e.preventDefault();
+    if (!validateLoginFields()) {
+      setFormAnimation("shake");
+      setTimeout(() => setFormAnimation("slide-in"), 500);
+      return;
+    }
+
+    try {
+      setFormAnimation("loading");
+      const response = await dispatch(
+        verifySellerLoginOtp({
+          email: formFields.email,
+          otp: verificationCode.join(""),
+        })
+      );
+      handleApiResponse(response, "login");
+    } catch (error) {
+      toast.error("OTP login failed. Please try again.");
     }
   };
 
@@ -488,11 +618,23 @@ const Login = () => {
     e.preventDefault();
     try {
       setFormAnimation("loading");
+      const isSellerLoginOtp = formState === "sellerLoginVerification";
+      const isRegistrationOtp = formState === "registerVerification";
+      const email = isRegistrationOtp
+        ? formFields.registerEmail
+        : isSellerLoginOtp
+          ? formFields.email
+          : formFields.forgotEmail;
+      const purpose = isRegistrationOtp
+        ? "registration"
+        : isSellerLoginOtp
+          ? "login"
+          : "forgot_password";
       const response = await dispatch(
-        resendOtp({ email: formFields.forgotEmail, purpose: "forgot_password" })
+        resendOtp({ email, purpose })
       );
       if (!response?.error) {
-        toast.success(response?.payload?.message || "OTP resent successfully");
+        toast.success(response?.payload?.data?.message || response?.payload?.message || "OTP resent successfully");
         setVerificationCode(["", "", "", "", "", ""]);
       } else {
         toast.error(response?.payload || "Failed to resend OTP");
@@ -501,7 +643,7 @@ const Login = () => {
       dispatch(showError("Failed to resend code. Please try again."));
       console.error("Resend OTP error:", error);
     }
-  }, [dispatch, formFields.forgotEmail]);
+  }, [dispatch, formFields.email, formFields.forgotEmail, formFields.registerEmail, formState]);
 
   const getAnimationClasses = useCallback(() => {
     switch (formAnimation) {
@@ -536,12 +678,9 @@ const Login = () => {
       case "login":
         return (
           <FormLayout
-            title="Sign in"
-            subTitle="Please enter your login credentials"
+            title={sellerPanel ? "Seller Login" : "Admin Sign in"}
+            subTitle={sellerPanel ? "Enter your seller email to receive a login OTP" : "Please enter your admin login credentials"}
             onSubmit={handleLoginSubmit}
-            bottomText="Don't have an account?"
-            linkText="Sign up"
-            linkTo="/signup"
             className={`${animationClasses} transition-all duration-300`}
           >
             <div className="relative z-10 flex flex-col gap-3">
@@ -559,18 +698,20 @@ const Login = () => {
                   className="animate-fade-in"
                 />
               </div>
-              <div className="transition-all duration-300 ease-in-out transform hover:scale-[1.01] hover:shadow-md rounded-lg mt-2 animate-fade-in" style={{ animationDelay: "0.2s" }}>
-                <PasswordInput
-                  id="password"
-                  name="password"
-                  label="Password"
-                  value={formFields.password}
-                  placeholder="***********"
-                  icon={CiLock}
-                  onChange={handleInputChange}
-                  errorMessage={formErrors.password}
-                />
-              </div>
+              {!sellerPanel && (
+                <div className="transition-all duration-300 ease-in-out transform hover:scale-[1.01] hover:shadow-md rounded-lg mt-2 animate-fade-in" style={{ animationDelay: "0.2s" }}>
+                  <PasswordInput
+                    id="password"
+                    name="password"
+                    label="Password"
+                    value={formFields.password}
+                    placeholder="***********"
+                    icon={CiLock}
+                    onChange={handleInputChange}
+                    errorMessage={formErrors.password}
+                  />
+                </div>
+              )}
 
               {loginError && (
                 <div className="p-2 text-sm text-red-800 rounded-md animate-fade-in bg-red-50">
@@ -594,27 +735,93 @@ const Login = () => {
 
               <div className="animate-fade-in" style={{ animationDelay: "0.4s" }}>
                 <FormSubmitButton
-                  buttonLabel={loading ? "Logging in..." : "Login"}
+                  buttonLabel={loading ? (sellerPanel ? "Sending OTP..." : "Logging in...") : (sellerPanel ? "Send Login OTP" : "Login")}
                   className="transition-all duration-300 hover:shadow-lg hover:scale-[1.02] active:scale-95"
                 />
               </div>
               <div className="flex justify-between items-center">
-                <p
-                  className="mt-4 text-xs text-center text-[#0A73CF] cursor-pointer transition-all duration-300 hover:text-blue-700 hover:underline animate-fade-in"
-                  onClick={toggleForgotPassword}
-                  style={{ animationDelay: "0.5s" }}
-                >
-                  Forgot password?
-                </p>
-                <p
-                  className="mt-4 text-center text-xs text-[#0A73CF] cursor-pointer transition-all duration-300 hover:text-blue-700 hover:underline animate-fade-in"
-                   onClick={()=>setFormState("register")}
-                  style={{ animationDelay: "0.5s" }}
-                >
-                  Don't have an account? Sign up
-                </p>
+                {!sellerPanel && (
+                  <p
+                    className="mt-4 text-xs text-center text-[#0A73CF] cursor-pointer transition-all duration-300 hover:text-blue-700 hover:underline animate-fade-in"
+                    onClick={toggleForgotPassword}
+                    style={{ animationDelay: "0.5s" }}
+                  >
+                    Forgot password?
+                  </p>
+                )}
+                {sellerPanel && (
+                  <p
+                    className="mt-4 text-center text-xs text-[#0A73CF] cursor-pointer transition-all duration-300 hover:text-blue-700 hover:underline animate-fade-in"
+                    onClick={() => setFormState("register")}
+                    style={{ animationDelay: "0.5s" }}
+                  >
+                    New seller? Register with OTP
+                  </p>
+                )}
               </div>
 
+            </div>
+          </FormLayout>
+        );
+
+      case "sellerLoginVerification":
+        return (
+          <FormLayout
+            title="Seller Login OTP"
+            subTitle={`Enter the 6-digit OTP sent to ${formFields.email}`}
+            onSubmit={handleSellerLoginOtpSubmit}
+            className={`${animationClasses} transition-all duration-300`}
+          >
+            <div className="relative z-10 flex flex-col gap-4">
+              <div className="flex justify-center space-x-2 animate-fade-in">
+                {[0, 1, 2, 3, 4, 5].map((index) => (
+                  <input
+                    key={index}
+                    ref={codeInputRefs[index]}
+                    type="text"
+                    maxLength={1}
+                    className="w-12 h-12 text-lg text-center transition-all duration-300 border rounded-md outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 hover:shadow-md focus:shadow-md animate-pop-in"
+                    style={{ animationDelay: `${index * 0.1}s` }}
+                    value={verificationCode[index]}
+                    onChange={(e) => handleCodeChange(index, e.target.value)}
+                    onKeyDown={(e) => handleCodeKeyDown(index, e)}
+                    onPaste={index === 0 ? handleCodePaste : undefined}
+                  />
+                ))}
+              </div>
+
+              {formErrors.verificationCode && (
+                <div className="p-2 text-sm text-center text-red-800 rounded-md animate-fade-in bg-red-50">
+                  {formErrors.verificationCode}
+                </div>
+              )}
+
+              <div className="mt-6 animate-fade-in" style={{ animationDelay: "0.7s" }}>
+                <FormSubmitButton
+                  buttonLabel={loading ? "Verifying..." : "Verify & Login"}
+                  className="transition-all duration-300 hover:shadow-lg hover:scale-[1.02] active:scale-95"
+                />
+              </div>
+
+              <div className="flex justify-between mt-4 text-sm animate-fade-in" style={{ animationDelay: "0.8s" }}>
+                <button
+                  type="button"
+                  className="text-[#0A73CF] font-medium hover:text-blue-700 hover:underline transition-colors"
+                  onClick={handleResendOtp}
+                >
+                  Resend OTP
+                </button>
+                <button
+                  type="button"
+                  className="text-[#0A73CF] hover:text-blue-700 hover:underline transition-colors"
+                  onClick={() => {
+                    setVerificationCode(["", "", "", "", "", ""]);
+                    setFormState("login");
+                  }}
+                >
+                  Back to Login
+                </button>
+              </div>
             </div>
           </FormLayout>
         );
@@ -789,10 +996,6 @@ const Login = () => {
             </div>
           </FormLayout>
         );
-        {/* ========================= */ }
-        {/* REGISTER FORM */ }
-        {/* ========================= */ }
-
       case "register":
         return (
           <FormLayout
@@ -894,10 +1097,6 @@ const Login = () => {
           </FormLayout>
         );
 
-
-        {/* ========================= */ }
-        {/* REGISTER OTP VERIFY */ }
-        {/* ========================= */ }
 
       case "registerVerification":
         return (

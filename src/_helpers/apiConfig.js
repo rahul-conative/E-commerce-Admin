@@ -1,67 +1,72 @@
-// apiConfig.js
 import axios from 'axios';
 import { apiUrl } from './axiosProvider';
-// import { baseURL } from '../BaseURL';
-
 
 const apiClient = axios.create({
   baseURL: apiUrl,
 });
 
-
-// export function authHeader() {
-//     let user = localStorage.getItem('accessToken');
-//     console.log(user)
-
-//     if (user) {
-//         return { 'Authorization': 'Bearer ' + user}; // returning an object
-//     } else {
-//         return {}; // returning an empty object if no user or token
-//     }
-// export const headerForPrivateAPI = new Headers({
-//   'Content-Type': 'application/json',
-//   'Authorization': authHeader().Authorization
-// })
+const getSessionToken = () => {
+  try {
+    const sessionUser = JSON.parse(sessionStorage.getItem("EcomAdmin") || "null");
+    return sessionUser?.token || null;
+  } catch {
+    return null;
+  }
+};
 
 // Function to set headers
 export const setHeaders = () => {
-  let user = localStorage.getItem('accessToken');
+  const user = localStorage.getItem('accessToken') || getSessionToken();
 
   return {
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': 'Bearer ' + user
+      ...(user ? { Authorization: `Bearer ${user}` } : {}),
     },
   };
 };
 
 export function logoutFunction() {
   localStorage.removeItem('accessToken');
+  localStorage.removeItem('refreshToken');
+  localStorage.removeItem('currentUser');
+  localStorage.removeItem('role');
+  localStorage.removeItem('allowedModules');
+  localStorage.removeItem('authFlowState');
+  localStorage.removeItem('authMode');
+  localStorage.removeItem('sellerOnboardingToken');
+  localStorage.removeItem('sellerOnboardingUser');
+  sessionStorage.removeItem("EcomAdmin");
 
   window.location.replace('/login');
   window.location.reload()
 }
 
-
-
-
-export const apiRequest = async (method, endpoint, data, contentType = "json") => {
-  let user = localStorage.getItem('accessToken');
+export const apiRequest = async (method, endpoint, data, contentType = "json", tokenOverride = null) => {
+  const token = tokenOverride || localStorage.getItem('accessToken') || getSessionToken();
+  const lowerMethod = String(method || "GET").toLowerCase();
   try {
-    const response = await apiClient({
-      method: method,
+    const config = {
+      method,
       url: endpoint,
-      data: data,
       headers: {
         'Content-Type': contentType === "json" ? 'application/json' : "multipart/form-data",
-        'Authorization': 'Bearer ' + user
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-    });
+    };
+
+    if (lowerMethod === "get" || lowerMethod === "delete") {
+      config.params = data || undefined;
+    } else {
+      config.data = data;
+    }
+
+    const response = await apiClient(config);
 
 
     return response.data;
   } catch (error) {
-    throw error.response ? error.response.data : { message: 'Unknown error occurred' };
+    throw error.response ? error.response.data : { message: error?.message || 'Unknown error occurred' };
   }
 };
 
@@ -85,4 +90,3 @@ export const apiRequestImage = async (method, endpoint, data) => {
     throw error.response ? error.response.data : { message: 'Unknown error occurred' };
   }
 };
-

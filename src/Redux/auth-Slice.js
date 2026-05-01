@@ -1,5 +1,12 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import { apiRequest } from "../_helpers/apiConfig";
+import { ENDPOINTS } from "../_helpers/endpoints";
+import {
+  clearStoredAuth,
+  extractAllowedModules,
+  extractRole,
+  setStoredAuth,
+} from "../_helpers/authStorage";
 
 /*
 BACKEND ROUTES USED
@@ -16,6 +23,54 @@ POST /auth/change-password
 POST /auth/refresh
 */
 
+const unwrapApiData = (response) => {
+  if (response?.success === true && Object.prototype.hasOwnProperty.call(response, "data")) {
+    return response.data;
+  }
+  return response?.data || response;
+};
+
+export const normalizeAuthPayload = (response) => {
+  const raw = unwrapApiData(response) || {};
+  const tokens = raw?.tokens || raw?.data?.tokens || {};
+  const user = raw?.user || raw?.data?.user || raw?.data || null;
+  const flowState = raw?.flowState || raw?.data?.flowState || null;
+  const accessToken =
+    raw?.accessToken ||
+    raw?.token ||
+    tokens?.accessToken ||
+    raw?.data?.accessToken ||
+    raw?.data?.token ||
+    null;
+  const refreshToken =
+    raw?.refreshToken ||
+    tokens?.refreshToken ||
+    raw?.data?.refreshToken ||
+    null;
+  const role = extractRole(user, raw, flowState);
+  const allowedModules = extractAllowedModules(user, raw);
+
+  return {
+    raw,
+    user,
+    flowState,
+    accessToken,
+    refreshToken,
+    role,
+    allowedModules,
+    requiresOnboarding: Boolean(raw?.requiresOnboarding || flowState?.requiresOnboarding),
+    onboardingToken: raw?.onboardingToken || raw?.data?.onboardingToken || null,
+    message: raw?.message || response?.message || "Success",
+  };
+};
+
+const normalizeError = (error, fallback) =>
+  error?.error?.message ||
+  error?.response?.data?.error?.message ||
+  error?.response?.data?.message ||
+  error?.message ||
+  fallback;
+
 //
 // ================================
 // LOGIN
@@ -28,7 +83,7 @@ export const adminLogin = createAsyncThunk(
     try {
       const response = await apiRequest(
         "POST",
-        "/auth/login",
+        ENDPOINTS.auth.login,
         credentials
       );
 
@@ -39,10 +94,33 @@ export const adminLogin = createAsyncThunk(
       return response;
     } catch (error) {
       return rejectWithValue(
-        error?.response?.data?.message ||
-          error?.message ||
-          "Login failed"
+        normalizeError(error, "Login failed")
       );
+    }
+  }
+);
+
+export const sendOtp = createAsyncThunk(
+  "auth/sendOtp",
+  async (payload, { rejectWithValue }) => {
+    try {
+      return await apiRequest("POST", ENDPOINTS.auth.sendOtp, payload);
+    } catch (error) {
+      return rejectWithValue(normalizeError(error, "Failed to send OTP"));
+    }
+  }
+);
+
+export const verifySellerLoginOtp = createAsyncThunk(
+  "auth/verifySellerLoginOtp",
+  async (payload, { rejectWithValue }) => {
+    try {
+      return await apiRequest("POST", ENDPOINTS.auth.verifyOtp, {
+        ...payload,
+        purpose: "login",
+      });
+    } catch (error) {
+      return rejectWithValue(normalizeError(error, "OTP login failed"));
     }
   }
 );
@@ -59,16 +137,14 @@ export const registerWithOtp = createAsyncThunk(
     try {
       const response = await apiRequest(
         "POST",
-        "/auth/register-otp",
+        ENDPOINTS.auth.registerOtp,
         payload
       );
 
       return response;
     } catch (error) {
       return rejectWithValue(
-        error?.response?.data?.message ||
-          error?.message ||
-          "Registration failed"
+        normalizeError(error, "Registration failed")
       );
     }
   }
@@ -86,16 +162,14 @@ export const verifyRegistration = createAsyncThunk(
     try {
       const response = await apiRequest(
         "POST",
-        "/auth/verify-registration",
+        ENDPOINTS.auth.verifyRegistration,
         payload
       );
 
       return response;
     } catch (error) {
       return rejectWithValue(
-        error?.response?.data?.message ||
-          error?.message ||
-          "Verification failed"
+        normalizeError(error, "Verification failed")
       );
     }
   }
@@ -113,16 +187,14 @@ export const forgotPassword = createAsyncThunk(
     try {
       const response = await apiRequest(
         "POST",
-        "/auth/forgot-password",
+        ENDPOINTS.auth.forgotPassword,
         payload
       );
 
       return response;
     } catch (error) {
       return rejectWithValue(
-        error?.response?.data?.message ||
-          error?.message ||
-          "Forgot password failed"
+        normalizeError(error, "Forgot password failed")
       );
     }
   }
@@ -140,16 +212,14 @@ export const verifyOtp = createAsyncThunk(
     try {
       const response = await apiRequest(
         "POST",
-        "/auth/verify-otp",
+        ENDPOINTS.auth.verifyOtp,
         payload
       );
 
       return response;
     } catch (error) {
       return rejectWithValue(
-        error?.response?.data?.message ||
-          error?.message ||
-          "OTP verification failed"
+        normalizeError(error, "OTP verification failed")
       );
     }
   }
@@ -167,16 +237,14 @@ export const resendOtp = createAsyncThunk(
     try {
       const response = await apiRequest(
         "POST",
-        "/auth/resend-otp",
+        ENDPOINTS.auth.resendOtp,
         payload
       );
 
       return response;
     } catch (error) {
       return rejectWithValue(
-        error?.response?.data?.message ||
-          error?.message ||
-          "Resend OTP failed"
+        normalizeError(error, "Resend OTP failed")
       );
     }
   }
@@ -194,16 +262,14 @@ export const resetPassword = createAsyncThunk(
     try {
       const response = await apiRequest(
         "POST",
-        "/auth/reset-password",
+        ENDPOINTS.auth.resetPassword,
         payload
       );
 
       return response;
     } catch (error) {
       return rejectWithValue(
-        error?.response?.data?.message ||
-          error?.message ||
-          "Reset password failed"
+        normalizeError(error, "Reset password failed")
       );
     }
   }
@@ -221,16 +287,14 @@ export const changePassword = createAsyncThunk(
     try {
       const response = await apiRequest(
         "POST",
-        "/auth/change-password",
+        ENDPOINTS.auth.changePassword,
         payload
       );
 
       return response;
     } catch (error) {
       return rejectWithValue(
-        error?.response?.data?.message ||
-          error?.message ||
-          "Change password failed"
+        normalizeError(error, "Change password failed")
       );
     }
   }
@@ -248,16 +312,14 @@ export const refreshToken = createAsyncThunk(
     try {
       const response = await apiRequest(
         "POST",
-        "/auth/refresh",
+        ENDPOINTS.auth.refresh,
         payload
       );
 
       return response;
     } catch (error) {
       return rejectWithValue(
-        error?.response?.data?.message ||
-          error?.message ||
-          "Refresh token failed"
+        normalizeError(error, "Refresh token failed")
       );
     }
   }
@@ -286,10 +348,7 @@ const authSlice = createSlice({
       state.token = null;
       state.error = null;
       state.success = null;
-
-      localStorage.removeItem("EcomAdmin");
-      localStorage.removeItem("accessToken");
-      sessionStorage.removeItem("EcomAdmin");
+      clearStoredAuth();
     },
 
     clearAuthState(state) {
@@ -315,18 +374,88 @@ const authSlice = createSlice({
 
       .addCase(adminLogin.fulfilled, (state, action) => {
         state.loading = false;
-        state.user = action.payload;
-        state.success = action.payload?.message || "Login successful";
+        const auth = normalizeAuthPayload(action.payload);
+        state.user = auth.user || action.payload;
+        state.token = auth.accessToken;
+        state.success = auth.message || "Login successful";
 
-        if (action?.payload?.data?.token) {
-          localStorage.setItem(
-            "accessToken",
-            action.payload.data.token
-          );
+        if (auth.accessToken) {
+          setStoredAuth({
+            accessToken: auth.accessToken,
+            refreshToken: auth.refreshToken,
+            user: auth.user,
+            role: auth.role,
+            allowedModules: auth.allowedModules,
+          });
         }
       })
 
       .addCase(adminLogin.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload || action.error.message;
+      })
+      .addCase(sendOtp.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(sendOtp.fulfilled, (state, action) => {
+        state.loading = false;
+        state.success = unwrapApiData(action.payload)?.message || "OTP sent successfully";
+      })
+      .addCase(sendOtp.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload || action.error.message;
+      })
+      .addCase(verifySellerLoginOtp.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(verifySellerLoginOtp.fulfilled, (state, action) => {
+        const auth = normalizeAuthPayload(action.payload);
+        state.loading = false;
+        state.user = auth.user || action.payload;
+        state.token = auth.accessToken;
+        state.success = auth.message || "Login successful";
+      })
+      .addCase(verifySellerLoginOtp.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload || action.error.message;
+      })
+      .addCase(registerWithOtp.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(registerWithOtp.fulfilled, (state, action) => {
+        state.loading = false;
+        state.success = unwrapApiData(action.payload)?.message || "OTP sent successfully";
+      })
+      .addCase(registerWithOtp.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload || action.error.message;
+      })
+      .addCase(verifyRegistration.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(verifyRegistration.fulfilled, (state, action) => {
+        const auth = normalizeAuthPayload(action.payload);
+        state.loading = false;
+        state.user = auth.user || action.payload;
+        state.success = auth.message || "Registration verified";
+      })
+      .addCase(verifyRegistration.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload || action.error.message;
+      })
+      .addCase(resendOtp.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(resendOtp.fulfilled, (state, action) => {
+        state.loading = false;
+        state.success = unwrapApiData(action.payload)?.message || "OTP resent successfully";
+      })
+      .addCase(resendOtp.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload || action.error.message;
       })

@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { Navigate, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
+  clearSellerOnboarding,
   fetchAuthStatus,
   submitSellerKyc,
   updateSellerOnboardingProfile,
@@ -29,7 +30,7 @@ const parseApiError = (error, fallbackMessage) => {
 const SellerOnboarding = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const {setStep,step, currentSection} = useKYC();
+  const {setStep,step} = useKYC();
   const { seller } = useSelector((state) => state);
   const onboardingToken = seller?.onboardingToken || localStorage.getItem("sellerOnboardingToken");
   const loading = seller?.loading;
@@ -74,12 +75,20 @@ const SellerOnboarding = () => {
 
   useEffect(() => {
     if (!flowState) return;
-    const profileCompleted = !!flowState?.checklist?.profileCompleted;
-    const kycSubmitted = !!flowState?.checklist?.kycSubmitted;
-    if ((flowState?.kycStatus === "submitted" || flowState?.kycStatus === "under_review") && profileCompleted) {
-      setStep(5);
-      return;
-    }
+    const profileCompleted =
+      !!flowState?.checklist?.profileCompleted ||
+      !!flowState?.requirements?.profile?.completed;
+    const bankLinked =
+      !!flowState?.checklist?.bankLinked ||
+      !!flowState?.requirements?.bankDetails?.completed;
+    const kycSubmitted =
+      !!flowState?.checklist?.kycSubmitted ||
+      ["submitted", "under_review", "verified"].includes(flowState?.kycStatus);
+    const statusMeansReview =
+      flowState?.kycStatus === "submitted" ||
+      flowState?.kycStatus === "under_review" ||
+      flowState?.onboardingStatus === "under_review";
+
     if (flowState?.accountStatus === "active" && !flowState?.requiresOnboarding) {
       navigate("/app/home");
       return;
@@ -88,18 +97,25 @@ const SellerOnboarding = () => {
       setStep(1);
       return;
     }
-    if (profileCompleted && kycSubmitted) {
+    if (statusMeansReview && profileCompleted && bankLinked) {
       setStep(5);
       return;
     }
-    if (profileCompleted) {
+    if (profileCompleted && kycSubmitted && bankLinked) {
+      setStep(5);
+      return;
+    }
+    if (profileCompleted && kycSubmitted) {
       setStep(3);
       return;
     }
     if (kycSubmitted) {
       setStep(2);
+      return;
     }
-  }, [flowState, navigate]);
+
+    setStep(1);
+  }, [flowState, navigate, setStep]);
 
   if (!canAccess) return <Navigate to="/login" />;
 
@@ -227,6 +243,7 @@ const SellerOnboarding = () => {
       };
       await dispatch(updateSellerOnboardingProfile(payload)).unwrap();
       await dispatch(fetchAuthStatus({ token: onboardingToken })).unwrap();
+      setStep(5);
       toast.success("Onboarding submitted for approval");
     } catch (error) {
       const parsed = parseApiError(error, "Unable to submit business profile");
@@ -253,7 +270,14 @@ const SellerOnboarding = () => {
               Your verification is in progress. KYC status: {flowState?.kycStatus || "under_review"}.
             </p>
           )}
-          <button type="button" className="px-4 py-2 rounded bg-blue-600 text-white" onClick={() => navigate("/login")}>
+          <button
+            type="button"
+            className="px-4 py-2 rounded bg-blue-600 text-white"
+            onClick={() => {
+              dispatch(clearSellerOnboarding());
+              navigate("/login");
+            }}
+          >
             Back To Login
           </button>
         </div>

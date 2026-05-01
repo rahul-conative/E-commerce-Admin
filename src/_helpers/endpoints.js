@@ -15,6 +15,7 @@ export const ENDPOINTS = {
     refresh: "/auth/refresh",
     me: "/users/me",
     forgotPassword: "/auth/forgot-password",
+    sendOtp: "/auth/send-otp",
     verifyOtp: "/auth/verify-otp",
     resendOtp: "/auth/resend-otp",
     resetPassword: "/auth/reset-password",

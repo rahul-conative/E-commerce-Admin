@@ -1,12 +1,23 @@
 import axios from 'axios';
-import { sessionStorageGetItem, localStorageRemoveItem } from './globalFunctions';
+import { sessionStorageGetItem } from './globalFunctions';
 
+const trimTrailingSlash = (value = "") => value.replace(/\/+$/, "");
 
-const isLive =false
+const configuredApiBase =
+    process.env.REACT_APP_API_BASE_URL ||
+    process.env.VITE_API_BASE_URL ||
+    "http://localhost:4000";
 
-export const apiUrl = isLive ? 'https://Sam Global.jamsara.com/api/v1/' : 'http://localhost:4000/api/v1/';
-export const socketApiUrl = isLive ? "https://Sam Global.jamsara.com/socket" : "http://localhost:4000/socket";
+const normalizedApiBase = trimTrailingSlash(configuredApiBase);
 
+export const apiUrl = normalizedApiBase.endsWith("/api/v1")
+    ? `${normalizedApiBase}/`
+    : `${normalizedApiBase}/api/v1/`;
+
+export const socketApiUrl =
+    process.env.REACT_APP_SOCKET_URL ||
+    process.env.VITE_SOCKET_URL ||
+    `${normalizedApiBase.replace(/\/api\/v1$/, "")}/socket`;
 
 const axiosPublic = axios.create({
     baseURL: apiUrl,
@@ -25,14 +36,12 @@ const axiosImage = axios.create({
 
 const authRequestInterceptor = (config) => {
     const authData = sessionStorageGetItem();
-    if (authData?.token) {
-        config.headers.Authorization = `Bearer ${authData.token}`;
-    } else {
-        // If no token found, redirect to login
-        localStorageRemoveItem();
-        // window.location.href = "/login";
+    const token = authData?.token || localStorage.getItem("accessToken");
+    if (!token) {
         return Promise.reject(new Error("No authentication token found"));
     }
+
+    config.headers.Authorization = `Bearer ${token}`;
     return config;
 };
 
@@ -61,7 +70,6 @@ const errorResponseInterceptor = (error) => {
         (response) => {
             // Handle session expiration based on custom API code
             if (response?.data?.code === 3) {
-                localStorageRemoveItem();
                 // window.location.href = "/login";
                 return Promise.reject({ message: "Session expired" });
             }
